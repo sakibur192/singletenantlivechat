@@ -1157,7 +1157,7 @@
         <label>Identity verification secret (optional) — when set, sites can pass a signed Player ID so returning customers get their full chat history on any device.
           <div class="row"><input name="identity_secret" value="${esc(sec.identity_secret)}" placeholder="not set"><button type="button" class="btn" id="genSecret">Generate</button></div></label>
         <details><summary class="muted">How to sign a Player ID</summary><div class="code" style="margin-top:8px">${esc(sampleHash)}</div></details>
-        <p class="muted">Without verification, a Player ID is treated as an identifier only: a new browser can start a chat, but cannot read earlier chats from other devices.</p>
+        <p class="muted">Each Player ID has one chat thread. Without verification, a new device continues the same thread but only sees messages from the moment it joined (earlier messages stay on the device that sent them).</p>
         <button class="btn primary">Save security</button></form>` : ''}</div>`;
     $('#copySnip').onclick = () => { navigator.clipboard.writeText(st.embed_snippet); toast('Copied'); };
     $('#gf').onsubmit = async (e) => { e.preventDefault(); const f = e.target;

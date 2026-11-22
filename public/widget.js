@@ -539,7 +539,7 @@
       if (!/^[\w.@\-+:]{1,150}$/.test(v)) { $('#ls-typ').textContent = t.badId; return; }
       ta.value = ''; ta.style.height = 'auto';
       return identify({ player_id: v }).then(function () {
-        bot.needId = false; connect();
+        bot.needId = false; connect(); var tp = $('#ls-typ'); if (tp) tp.textContent = '';
         var fn = bot.afterId; bot.afterId = null;
         var pending = bot.pendingText; bot.pendingText = null;
         drawMessages();

@@ -158,7 +158,7 @@ function serializeMessage(m, atts = [], includeInternal = true) {
     attachments: atts.map(serializeAttachment),
   };
 }
-async function loadMessages(where, params, includeInternal) {
+async function loadMessages(where, params, includeInternal, limit = 0) {
   const rows = await many(`
     SELECT m.*, COALESCE(u.display_name, u.name) AS sender_name,
            r.id AS r_id, r.sender_type AS r_sender_type, r.message_type AS r_type, r.content AS r_content,
@@ -169,7 +169,8 @@ async function loadMessages(where, params, includeInternal) {
     LEFT JOIN messages r ON r.id=m.reply_to_id
     LEFT JOIN users ru ON r.sender_type='agent' AND ru.id=r.sender_id
     WHERE ${where} ${includeInternal ? '' : `AND m.message_type <> 'internal_note'`}
-    ORDER BY m.created_at ASC`, params);
+    ORDER BY m.created_at ${limit ? 'DESC LIMIT ' + Number(limit) : 'ASC'}`, params);
+  if (limit) rows.reverse();
   if (!rows.length) return [];
   const atts = await many(`SELECT * FROM message_attachments WHERE message_id = ANY($1)`, [rows.map((r) => r.id)]);
   return rows.map((m) => serializeMessage(m, atts.filter((a) => a.message_id === m.id), includeInternal));
@@ -1261,8 +1262,20 @@ const requireCustomer = ah(async (req, res, next) => {
   next();
 });
 // verified sessions see the customer's full history; unverified sessions only see chats they started
-const convAccessSql = (alias = 'c') => `(${alias}.customer_id=$1 AND ($2::boolean OR ${alias}.session_id=$3))`;
+// One Player ID = one customer = one chat thread, so every session of that customer reaches it.
+// ($2/$3 are kept so all callers keep the same parameter positions.)
+const convAccessSql = (alias = 'c') => `(${alias}.customer_id=$1 AND $2::boolean IS NOT NULL AND $3::uuid IS NOT NULL)`;
 const convAccessParams = (s) => [s.customer_id, s.verified, s.id];
+// A Player ID alone is not proof of ownership, so a new device only sees messages from the
+// moment it joined; the device that wrote them (or a host-verified login) sees the whole history.
+const CUSTOMER_HISTORY = 300;
+function customerMessages(s, convId) {
+  return loadMessages(`m.conversation_id=$1 AND ($2::boolean OR m.created_at >= $3)`, [convId, s.verified, s.created_at], false, CUSTOMER_HISTORY);
+}
+async function customerThread(customerId) {
+  return one(`SELECT c.*, COALESCE(u.display_name,u.name) AS agent_name FROM conversations c LEFT JOIN users u ON u.id=c.assigned_agent_id
+              WHERE c.customer_id=$1 ORDER BY c.last_message_at DESC LIMIT 1`, [customerId]);
+}
 async function getCustomerConv(s, id) {
   if (!isUuid(id)) fail(404, 'Conversation not found');
   const c = await one(`SELECT c.*, COALESCE(u.display_name, u.name) AS agent_name FROM conversations c LEFT JOIN users u ON u.id=c.assigned_agent_id
@@ -1348,12 +1361,8 @@ P.post('/sessions/identify', ah(async (req, res) => {
   const s = await one(`INSERT INTO customer_sessions(customer_id, token_hash, verified, ip, user_agent, expires_at)
                        VALUES ($1,$2,$3,$4,$5, NOW() + ($6 || ' days')::interval) RETURNING *`,
     [customer.id, sha256(token), verified, ip(req), (req.get('user-agent') || '').slice(0, 300), config.CUSTOMER_SESSION_DAYS]);
-  // restore previous unresolved conversation (only when verified — Player ID alone is not proof of ownership)
-  let active = null;
-  if (verified) {
-    active = await one(`SELECT c.*, COALESCE(u.display_name,u.name) AS agent_name FROM conversations c LEFT JOIN users u ON u.id=c.assigned_agent_id
-                        WHERE c.customer_id=$1 AND c.status IN ('open','pending') ORDER BY c.last_message_at DESC LIMIT 1`, [customer.id]);
-  }
+  // every Player ID has one chat thread: continue it (older messages stay hidden on a new device unless verified)
+  const active = await customerThread(customer.id);
   res.json({
     token, verified, expires_at: s.expires_at,
     customer: { player_id: customer.player_id, name: customer.name, email: customer.email },
@@ -1362,8 +1371,7 @@ P.post('/sessions/identify', ah(async (req, res) => {
 }));
 P.get('/sessions/me', requireCustomer, ah(async (req, res) => {
   const s = req.session;
-  const active = await one(`SELECT c.*, COALESCE(u.display_name,u.name) AS agent_name FROM conversations c LEFT JOIN users u ON u.id=c.assigned_agent_id
-                            WHERE ${convAccessSql()} AND c.status IN ('open','pending') ORDER BY c.last_message_at DESC LIMIT 1`, convAccessParams(s));
+  const active = await customerThread(s.customer_id);
   q(`UPDATE customers SET last_seen_at=NOW() WHERE id=$1`, [s.customer_id]).catch(() => {});
   res.json({ customer: { player_id: s.player_id, name: s.name, email: s.email }, verified: s.verified, active_conversation: active ? customerConvView(active) : null });
 }));
@@ -1379,11 +1387,13 @@ P.get('/conversations', requireCustomer, ah(async (req, res) => {
 }));
 
 async function startConversation(s, { content, clientId, attachmentId, subject, replyToId }) {
-  // reuse an existing open conversation of this session instead of creating duplicates
-  const existing = await one(`SELECT c.id FROM conversations c WHERE ${convAccessSql()} AND status IN ('open','pending') ORDER BY last_message_at DESC LIMIT 1`, convAccessParams(s));
+  // one thread per Player ID: continue it (reopening it if it was resolved) instead of starting a new chat
+  const existing = await customerThread(s.customer_id);
   let convId; let isNew = false;
-  if (existing) convId = existing.id;
-  else {
+  if (existing) {
+    convId = existing.id;
+    if (existing.status === 'resolved' || existing.status === 'closed') await reopenForCustomer(existing);
+  } else {
     const c = await one(`INSERT INTO conversations(customer_id, session_id, subject) VALUES ($1,$2,$3) RETURNING id`, [s.customer_id, s.id, subject || null]);
     convId = c.id; isNew = true;
     await logEvent(convId, null, 'created', { player_id: s.player_id });
@@ -1407,7 +1417,17 @@ async function startConversation(s, { content, clientId, attachmentId, subject, 
   return { conversation: customerConvView(await convSummary(convId)), message, is_new: isNew };
 }
 
-// Customer sends a message: handles reopen-vs-new for resolved chats
+async function reopenForCustomer(c) {
+  await setStatus(c.id, 'open');
+  await logEvent(c.id, null, 'reopened_by_customer');
+  if (!c.assigned_agent_id) { const a = await pickAgent(); if (a) await assignConversation(c.id, a.id, null, 'auto'); }
+  else {
+    const a = await one(`SELECT is_active FROM users WHERE id=$1`, [c.assigned_agent_id]);
+    if (!a || !a.is_active) await assignConversation(c.id, null, null, 'agent_unavailable');
+  }
+}
+
+// Customer sends a message (always into their one thread; resolved chats are reopened)
 async function customerSend(s, convId, { content, clientId, attachmentId, replyToId }) {
   if (!rateLimit(`cmsg:${s.customer_id}`, config.RATE_LIMITS.customerMsgPerMinute)) fail(429, 'You are sending messages too fast');
   let c;
@@ -1416,22 +1436,8 @@ async function customerSend(s, convId, { content, clientId, attachmentId, replyT
     if (e.status === 404 && !attachmentId) return startConversation(s, { content, clientId });
     throw e;
   }
-  if (c.status === 'resolved' || c.status === 'closed') {
-    const general = await getSetting('general');
-    const hours = Number(general.reopen_resolved_within_hours) || 0;
-    const recent = c.status === 'resolved' && c.resolved_at && (Date.now() - new Date(c.resolved_at).getTime()) < hours * 3600000;
-    if (!recent) {
-      if (attachmentId) fail(400, 'Please send the attachment again in the new chat');
-      return startConversation(s, { content, clientId });
-    }
-    await setStatus(c.id, 'open');
-    await logEvent(c.id, null, 'reopened_by_customer');
-    if (!c.assigned_agent_id) { const a = await pickAgent(); if (a) await assignConversation(c.id, a.id, null, 'auto'); }
-    else {
-      const a = await one(`SELECT is_active FROM users WHERE id=$1`, [c.assigned_agent_id]);
-      if (!a || !a.is_active) await assignConversation(c.id, null, null, 'agent_unavailable');
-    }
-  }
+  // same number = same chat, always: a resolved/closed chat is simply reopened
+  if (c.status === 'resolved' || c.status === 'closed') await reopenForCustomer(c);
   const r = await createMessage({ convId: c.id, senderType: 'customer', senderId: s.customer_id, content, clientId, attachmentId, replyToId });
   if (c.status === 'pending') await setStatus(c.id, 'open');
   return { conversation: customerConvView(await convSummary(c.id)), message: forCustomer(r.message), is_new: false };
@@ -1475,19 +1481,15 @@ P.post('/requests', requireCustomer, ah(async (req, res) => {
   const needsPhoto = fields.filter((f) => f.type === 'image' && f.required).length;
   if (attachmentIds.length < needsPhoto) fail(400, 'Please add the required photo');
 
-  // which chat: the one the widget is in (if still open), else the session's open chat, else a new one
+  // always the customer's one chat thread (created if this is their first message; reopened if resolved)
   let convId = null;
   if (isUuid(req.body.conversation_id)) {
-    const c = await one(`SELECT c.id, c.status FROM conversations c WHERE c.id=$4 AND ${convAccessSql()}`, [...convAccessParams(s), req.body.conversation_id]);
-    if (c && (c.status === 'open' || c.status === 'pending')) convId = c.id;
-    else if (c && attachmentIds.length) convId = c.id; // photos were uploaded into it
+    const c = await one(`SELECT c.id FROM conversations c WHERE c.id=$4 AND ${convAccessSql()}`, [...convAccessParams(s), req.body.conversation_id]);
+    if (c && attachmentIds.length) convId = c.id; // photos were uploaded into it
   }
-  if (!convId) {
-    const c = await one(`SELECT c.id FROM conversations c WHERE ${convAccessSql()} AND c.status IN ('open','pending') ORDER BY c.last_message_at DESC LIMIT 1`, convAccessParams(s));
-    convId = c ? c.id : (await startConversation(s, {})).conversation.id;
-  }
-  const cur = await one(`SELECT status FROM conversations WHERE id=$1`, [convId]);
-  if (cur.status === 'resolved' || cur.status === 'closed') await setStatus(convId, 'open');
+  if (!convId) convId = (await startConversation(s, {})).conversation.id;
+  const cur = await one(`SELECT * FROM conversations WHERE id=$1`, [convId]);
+  if (cur.status === 'resolved' || cur.status === 'closed') await reopenForCustomer(cur);
 
   const lines = [`📋 ${faq.question}`, ...rows.map((r) => `• ${r.label}: ${r.value}`)];
   if (attachmentIds.length) lines.push(`📷 ${attachmentIds.length} ${attachmentIds.length === 1 ? 'photo' : 'photos'} attached`);
@@ -1525,7 +1527,7 @@ P.get('/conversations/:id', requireCustomer, ah(async (req, res) => {
 }));
 P.get('/conversations/:id/messages', requireCustomer, ah(async (req, res) => {
   const c = await getCustomerConv(req.session, req.params.id);
-  const msgs = await loadMessages('m.conversation_id=$1', [c.id], false);
+  const msgs = await customerMessages(req.session, c.id);
   res.json({ conversation: customerConvView(c), items: msgs.map(forCustomer) });
 }));
 P.post('/conversations/:id/messages', requireCustomer, ah(async (req, res) => {
