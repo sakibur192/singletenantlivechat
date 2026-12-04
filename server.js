@@ -35,6 +35,12 @@ const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch
 class HttpError extends Error { constructor(status, msg, code) { super(msg); this.status = status; this.code = code; } }
 const fail = (status, msg, code) => { throw new HttpError(status, msg, code); };
 
+// Bangladeshi mobile number → exactly 11 digits 01[3-9]XXXXXXXX (accepts +880 / 880 / spaces / dashes / Bangla digits), else null
+function normPhone(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const d = String(v).trim().replace(/[০-৯]/g, (c) => String('০১২৩৪৫৬৭৮৯'.indexOf(c))).replace(/[\s\-().]/g, '').replace(/^\+?880(?=1)/, '0');
+  return /^01[3-9]\d{8}$/.test(d) ? d : null;
+}
 function str(v, max = 1000, required = false, name = 'field') {
   if (v === undefined || v === null || v === '') { if (required) fail(400, `${name} is required`); return null; }
   if (typeof v !== 'string' && typeof v !== 'number') fail(400, `${name} must be text`);
@@ -718,7 +724,7 @@ A.patch('/customers/:id', ah(async (req, res) => {
     [cu.id, name, email, notes, metadata, blocked]);
   if (blocked !== cu.is_blocked) {
     await audit(req.user, blocked ? 'customer.blocked' : 'customer.unblocked', { customer_id: cu.id, player_id: cu.player_id }, ip(req));
-    if (blocked) { await q(`UPDATE customer_sessions SET revoked_at=NOW() WHERE customer_id=$1 AND revoked_at IS NULL`, [cu.id]); kickCustomer(cu.id); }
+    if (blocked) await blockCleanup(cu.id);
   }
   res.json({ customer: upd });
 }));
@@ -729,6 +735,22 @@ A.post('/customers/:id/revoke-sessions', requireRole('supervisor'), ah(async (re
   await audit(req.user, 'customer.sessions_revoked', { customer_id: req.params.id }, ip(req));
   res.json({ ok: true });
 }));
+A.post('/customers/:id/block', requireRole('supervisor'), ah(async (req, res) => {
+  if (!isUuid(req.params.id)) fail(404, 'Not found');
+  const block = req.body.blocked !== false;
+  const cu = await one(`UPDATE customers SET is_blocked=$2 WHERE id=$1 RETURNING *`, [req.params.id, block]);
+  if (!cu) fail(404, 'Not found');
+  await audit(req.user, block ? 'customer.blocked' : 'customer.unblocked', { customer_id: cu.id, player_id: cu.player_id }, ip(req));
+  if (block) await blockCleanup(cu.id);
+  res.json({ customer: cu });
+}));
+// a blocked customer is signed out everywhere and their open chats are closed (they leave the inbox)
+async function blockCleanup(customerId) {
+  await q(`UPDATE customer_sessions SET revoked_at=NOW() WHERE customer_id=$1 AND revoked_at IS NULL`, [customerId]);
+  kickCustomer(customerId);
+  const open = await many(`SELECT id FROM conversations WHERE customer_id=$1 AND status IN ('open','pending')`, [customerId]);
+  for (const c of open) { await setStatus(c.id, 'closed'); await logEvent(c.id, null, 'customer_blocked'); }
+}
 async function kickCustomer(customerId) {
   const socks = await io.in(`customer:${customerId}`).fetchSockets();
   socks.forEach((s) => { s.emit('chat:session:revoked'); s.disconnect(true); });
@@ -1251,7 +1273,7 @@ async function sessionFromToken(token) {
     SELECT s.*, cu.player_id, cu.name, cu.email, cu.is_blocked
     FROM customer_sessions s JOIN customers cu ON cu.id=s.customer_id
     WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at > NOW()`, [sha256(token)]);
-  if (!s || s.is_blocked) return null;
+  if (!s || s.is_blocked || !normPhone(s.player_id)) return null; // blocked, or an old session without a valid mobile number
   return s;
 }
 const requireCustomer = ah(async (req, res, next) => {
@@ -1335,12 +1357,11 @@ P.post('/faq-events', ah(async (req, res) => {
 P.post('/sessions/identify', ah(async (req, res) => {
   if (!rateLimit(`identify:${ip(req)}`, config.RATE_LIMITS.identifyPerMinute)) fail(429, 'Too many attempts. Please wait a minute.');
   const widget = await getSetting('widget');
-  let playerId = str(req.body.player_id, 150);
-  if (!playerId) {
-    if (widget.require_player_id) fail(400, `${widget.player_id_label || 'Player ID'} is required`);
-    playerId = 'guest_' + crypto.randomBytes(8).toString('hex');
-  }
-  if (!/^[\w.@\-+:]{1,150}$/.test(playerId)) fail(400, `Invalid ${widget.player_id_label || 'Player ID'}`);
+  const bn = widget.language === 'bn';
+  // Every customer starts with a valid Bangladeshi mobile number (013–019, 11 digits). It is their identity:
+  // one number = one customer = one chat thread. Anything else ("hi", random text, short numbers) is refused.
+  const playerId = normPhone(req.body.phone || req.body.player_id);
+  if (!playerId) fail(400, bn ? 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (013–019 দিয়ে শুরু, যেমন 01712345678)' : 'Enter a valid 11-digit Bangladeshi mobile number (starting 013–019, e.g. 01712345678)', 'bad_phone');
   let verified = false;
   const secret = req.security.identity_secret;
   if (secret && req.body.player_hash) {
@@ -1356,7 +1377,7 @@ P.post('/sessions/identify', ah(async (req, res) => {
     ON CONFLICT (player_id) DO UPDATE SET last_seen_at=NOW(),
       name=COALESCE(EXCLUDED.name, customers.name), email=COALESCE(EXCLUDED.email, customers.email)
     RETURNING *`, [playerId, name, email]);
-  if (customer.is_blocked) fail(403, 'You cannot start a chat at the moment.');
+  if (customer.is_blocked) fail(403, bn ? 'এই নম্বর থেকে চ্যাট করা বন্ধ করা হয়েছে।' : 'This number has been blocked from live chat.', 'blocked');
   const token = crypto.randomBytes(32).toString('base64url');
   const s = await one(`INSERT INTO customer_sessions(customer_id, token_hash, verified, ip, user_agent, expires_at)
                        VALUES ($1,$2,$3,$4,$5, NOW() + ($6 || ' days')::interval) RETURNING *`,
@@ -1387,16 +1408,24 @@ P.get('/conversations', requireCustomer, ah(async (req, res) => {
 }));
 
 async function startConversation(s, { content, clientId, attachmentId, subject, replyToId }) {
-  // one thread per Player ID: continue it (reopening it if it was resolved) instead of starting a new chat
+  // one thread per mobile number: continue it (reopening it if it was resolved) instead of starting a new chat
   const existing = await customerThread(s.customer_id);
   let convId; let isNew = false;
   if (existing) {
     convId = existing.id;
     if (existing.status === 'resolved' || existing.status === 'closed') await reopenForCustomer(existing);
   } else {
-    const c = await one(`INSERT INTO conversations(customer_id, session_id, subject) VALUES ($1,$2,$3) RETURNING id`, [s.customer_id, s.id, subject || null]);
-    convId = c.id; isNew = true;
-    await logEvent(convId, null, 'created', { player_id: s.player_id });
+    // the database allows only one chat per customer: if two requests race, the second joins the first one's chat
+    const c = await one(`INSERT INTO conversations(customer_id, session_id, subject) VALUES ($1,$2,$3)
+                         ON CONFLICT (customer_id) DO NOTHING RETURNING id`, [s.customer_id, s.id, subject || null]);
+    if (c) {
+      convId = c.id; isNew = true;
+      await logEvent(convId, null, 'created', { player_id: s.player_id });
+    } else {
+      const ex = await customerThread(s.customer_id);
+      convId = ex.id;
+      if (ex.status === 'resolved' || ex.status === 'closed') await reopenForCustomer(ex);
+    }
   }
   let message = null;
   if (content || attachmentId) message = (await createMessage({ convId, senderType: 'customer', senderId: s.customer_id, content, clientId, attachmentId, replyToId })).message;
@@ -1462,7 +1491,6 @@ P.post('/requests', requireCustomer, ah(async (req, res) => {
   for (const f of fields) {
     if (f.type === 'image') continue; // photos come as attachments
     let v = answers[f.id];
-    if (f.type === 'player_id' && (v === undefined || v === null || v === '')) v = s.player_id;
     v = v === undefined || v === null ? '' : String(v).trim().slice(0, f.type === 'textarea' ? 3000 : 300);
     if (!v) { if (f.required) fail(400, `${f.label} is required`); continue; }
     if (f.type === 'number') {
@@ -1478,6 +1506,7 @@ P.post('/requests', requireCustomer, ah(async (req, res) => {
     if (f.type === 'select' && Array.isArray(f.options) && !f.options.includes(v)) fail(400, `${f.label}: choose one of the options`);
     rows.push({ id: f.id, label: f.name || String(f.label).replace(/\s*[?？]\s*$/, ''), type: f.type, value: v });
   }
+  rows.unshift({ id: '__mobile', label: 'মোবাইল', type: 'phone', value: s.player_id }); // who is asking
   const needsPhoto = fields.filter((f) => f.type === 'image' && f.required).length;
   if (attachmentIds.length < needsPhoto) fail(400, 'Please add the required photo');
 

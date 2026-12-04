@@ -331,6 +331,7 @@ async function migrate() {
       [cat.id, cat2.id]);
   }
   await seedGuidedTopics();
+  await oneChatPerNumber();
 }
 
 // Ready-made guided topics (added once, only if they were never added before).
@@ -386,6 +387,83 @@ async function seedGuidedTopics() {
              VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE)`, [cat.id, t.q, t.a, i++, JSON.stringify(t.fields), t.priority, t.reply]);
   }
   await q(`INSERT INTO settings(key, value) VALUES ('seed_guided_topics_v1', '{"done":true}') ON CONFLICT (key) DO NOTHING`);
+}
+
+// Bangladeshi mobile → 01XXXXXXXXX (same rule as the server), else null
+function normPhone(v) {
+  const d = String(v || '').trim().replace(/[০-৯]/g, (c) => String('০১২৩৪৫৬৭৮৯'.indexOf(c))).replace(/[\s\-().]/g, '').replace(/^\+?880(?=1)/, '0');
+  return /^01[3-9]\d{8}$/.test(d) ? d : null;
+}
+
+// One mobile number = one customer = ONE chat, enforced by the database itself.
+// Runs once (until the unique index exists): numbers saved in other formats (+880…, spaces) are merged into
+// the 01XXXXXXXXX customer, then every customer's chats are merged into their newest chat — all messages,
+// photos, voice notes, notes, tags and history move over in time order. Everything happens in one
+// transaction inside this app's own database: if anything fails, nothing is changed.
+async function oneChatPerNumber() {
+  const has = await one(`SELECT 1 FROM pg_indexes WHERE indexname='uq_conversation_per_customer'`);
+  if (has) return;
+  const stats = await tx(async (c) => {
+    const st = { customers: 0, chats: 0 };
+    // 1) same number written differently → one customer
+    const { rows: custs } = await c.query(`SELECT id, player_id, is_blocked FROM customers`);
+    const byId = new Map(custs.map((x) => [x.player_id, x]));
+    for (const cu of custs) {
+      const n = normPhone(cu.player_id);
+      if (!n || n === cu.player_id) continue;
+      const target = byId.get(n);
+      if (target && target.id !== cu.id) {
+        await c.query(`UPDATE conversations SET customer_id=$1 WHERE customer_id=$2`, [target.id, cu.id]);
+        await c.query(`UPDATE customer_sessions SET customer_id=$1 WHERE customer_id=$2`, [target.id, cu.id]);
+        if (cu.is_blocked) await c.query(`UPDATE customers SET is_blocked=TRUE WHERE id=$1`, [target.id]);
+        await c.query(`DELETE FROM customers WHERE id=$1`, [cu.id]);
+        st.customers++;
+      } else {
+        await c.query(`UPDATE customers SET player_id=$1 WHERE id=$2`, [n, cu.id]);
+        byId.delete(cu.player_id); byId.set(n, { ...cu, player_id: n });
+      }
+    }
+    // 2) every customer's chats → their newest chat
+    const { rows: groups } = await c.query(`
+      SELECT customer_id, array_agg(id ORDER BY last_message_at DESC NULLS LAST, created_at DESC) AS ids
+      FROM conversations GROUP BY customer_id HAVING COUNT(*) > 1`);
+    for (const g of groups) {
+      const keep = g.ids[0]; const dups = g.ids.slice(1);
+      await c.query(`UPDATE conversation_assignments SET ended_at=NOW() WHERE conversation_id=ANY($1) AND ended_at IS NULL`, [dups]);
+      await c.query(`UPDATE conversation_assignments SET conversation_id=$1 WHERE conversation_id=ANY($2)`, [keep, dups]);
+      await c.query(`UPDATE conversation_events SET conversation_id=$1 WHERE conversation_id=ANY($2)`, [keep, dups]);
+      await c.query(`INSERT INTO conversation_tags(conversation_id, tag_id) SELECT $1, tag_id FROM conversation_tags WHERE conversation_id=ANY($2) ON CONFLICT DO NOTHING`, [keep, dups]);
+      await c.query(`UPDATE messages SET client_message_id=NULL WHERE conversation_id=ANY($1) AND client_message_id IS NOT NULL`, [dups]);
+      await c.query(`UPDATE messages SET conversation_id=$1 WHERE conversation_id=ANY($2)`, [keep, dups]);
+      await c.query(`UPDATE message_attachments SET conversation_id=$1 WHERE conversation_id=ANY($2)`, [keep, dups]);
+      await c.query(`
+        UPDATE conversations k SET
+          created_at = LEAST(k.created_at, d.created_at),
+          first_response_at = LEAST(k.first_response_at, d.first_response_at),
+          unread_agent = k.unread_agent + d.unread,
+          priority = GREATEST(k.priority, d.priority),
+          subject = COALESCE(k.subject, d.subject),
+          status = CASE WHEN k.status IN ('resolved','closed') AND d.any_open THEN 'open'::conversation_status ELSE k.status END,
+          assigned_agent_id = COALESCE(k.assigned_agent_id, d.agent),
+          updated_at = NOW()
+        FROM (SELECT MIN(created_at) AS created_at, MIN(first_response_at) AS first_response_at,
+                     COALESCE(SUM(unread_agent),0)::int AS unread, MAX(priority) AS priority,
+                     (array_agg(subject ORDER BY last_message_at DESC) FILTER (WHERE subject IS NOT NULL))[1] AS subject,
+                     BOOL_OR(status IN ('open','pending')) AS any_open,
+                     (array_agg(assigned_agent_id ORDER BY last_message_at DESC) FILTER (WHERE assigned_agent_id IS NOT NULL))[1] AS agent
+              FROM conversations WHERE id=ANY($2)) d
+        WHERE k.id=$1`, [keep, dups]);
+      await c.query(`DELETE FROM conversations WHERE id=ANY($1)`, [dups]);
+      // the kept chat's assignee needs an active assignment row
+      await c.query(`INSERT INTO conversation_assignments(conversation_id, agent_id)
+                     SELECT id, assigned_agent_id FROM conversations k WHERE id=$1 AND assigned_agent_id IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM conversation_assignments a WHERE a.conversation_id=k.id AND a.ended_at IS NULL)`, [keep]);
+      st.chats += dups.length;
+    }
+    await c.query(`CREATE UNIQUE INDEX uq_conversation_per_customer ON conversations(customer_id)`);
+    return st;
+  });
+  console.log(`  One chat per number: merged ${stats.chats} duplicate chat(s) and ${stats.customers} duplicate customer(s).`);
 }
 
 async function getSetting(key) {

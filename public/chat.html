@@ -19,7 +19,7 @@
       s.src = '/widget.js';
       s.async = true;
       s.setAttribute('data-fullscreen', 'true');
-      [['player_id', 'data-player-id'], ['hash', 'data-player-hash'], ['name', 'data-name'], ['email', 'data-email']].forEach(function (p) {
+      [['phone', 'data-phone'], ['player_id', 'data-player-id'], ['hash', 'data-player-hash'], ['name', 'data-name'], ['email', 'data-email']].forEach(function (p) {
         var v = q.get(p[0]);
         if (v) s.setAttribute(p[1], v);
       });

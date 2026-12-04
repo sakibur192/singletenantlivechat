@@ -49,6 +49,22 @@
       });
     });
   }
+  // Block / unblock a customer (supervisor and above). Blocking signs them out everywhere,
+  // closes their open chats, and stops that mobile number from starting a chat again.
+  function blockBtn(cu, id) {
+    if (!can('supervisor')) return '';
+    return cu.is_blocked ? `<button class="btn sm" id="${id}">✅ Unblock</button>` : `<button class="btn sm danger" id="${id}">🚫 Block</button>`;
+  }
+  function bindBlock(cu, id, after) {
+    const b = $('#' + id); if (!b) return;
+    b.onclick = async () => {
+      const block = !cu.is_blocked;
+      if (!(await confirmBox(block ? `Block ${cu.player_id}? They are signed out, their open chats are closed, and this number cannot chat until you unblock it.` : `Unblock ${cu.player_id}? They can chat again.`))) return;
+      b.disabled = true;
+      try { await api('POST', '/customers/' + cu.id + '/block', { blocked: block }); toast(block ? 'Customer blocked' : 'Customer unblocked'); after(block); }
+      catch (e) { toast(e.message, true); b.disabled = false; }
+    };
+  }
   const initials = (n) => String(n || '?').trim().split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
   const fmtTime = (d) => { if (!d) return ''; const t = new Date(d); const now = new Date();
     if (t.toDateString() === now.toDateString()) return t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -304,7 +320,7 @@
       </div>
       <div class="ib-list">
         <div class="ib-search">
-          <input id="ibSearch" placeholder="Search Player ID, name, message…" />
+          <input id="ibSearch" placeholder="Search mobile number, name, message…" />
           <select id="ibPriority"><option value="">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
         </div>
         <div class="ib-items" id="ibItems"></div>
@@ -799,7 +815,7 @@
       <div class="section" style="text-align:center"><span class="avatar" style="width:56px;height:56px;font-size:18px">${esc(initials(cu.name || cu.player_id))}</span>
         <h3 style="margin-top:8px">${esc(cu.player_id)}</h3><div class="muted">${esc(cu.name || 'No name')}</div>${cu.is_blocked ? '<span class="badge urgent">Blocked</span>' : ''}</div>
       <div class="section">
-        <div class="kv"><span>Player ID</span><span>${esc(cu.player_id)}</span></div>
+        <div class="kv"><span>Mobile</span><span>${esc(cu.player_id)}</span></div>
         <div class="kv"><span>Name</span><span>${esc(cu.name || '—')}</span></div>
         <div class="kv"><span>Email</span><span>${esc(cu.email || '—')}</span></div>
         <div class="kv"><span>First seen</span><span>${fmtDT(cu.first_seen_at)}</span></div>
@@ -807,7 +823,7 @@
         <div class="kv"><span>Total chats</span><span>${cu.stats.total}</span></div>
         <div class="kv"><span>Open chats</span><span>${cu.stats.open}</span></div>
         ${meta.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span></div>`).join('')}
-        <button class="btn sm" id="pEdit" style="margin-top:8px">Edit customer</button>
+        <div class="row wrap" style="margin-top:8px;gap:6px"><button class="btn sm" id="pEdit">Edit customer</button>${blockBtn(cu, 'pBlock')}</div>
       </div>
       <div class="section"><h3>Tags</h3><div id="pTags" class="row wrap"></div>
         <div class="row" style="margin-top:8px"><input id="pTagIn" list="tagList" placeholder="Add tag…" /><datalist id="tagList">${S.tags.map((t) => `<option value="${esc(t.name)}">`).join('')}</datalist><button class="btn sm" id="pTagAdd">Add</button></div></div>
@@ -818,6 +834,7 @@
     $('#pTagIn').onkeydown = (e) => { if (e.key === 'Enter') addTag(); };
     $('#pNotesSave').onclick = async () => { if (await tryDo(() => api('PATCH', `/customers/${cu.id}`, { notes: $('#pNotes').value }))) toast('Notes saved'); };
     $('#pEdit').onclick = () => editCustomer(cu, async () => { const d = await api('GET', '/conversations/' + ib.openId); ib.customer = d.customer; renderProfile(); });
+    bindBlock(cu, 'pBlock', (blocked) => { ib.customer = { ...ib.customer, is_blocked: blocked }; renderProfile(); });
     $$('.prev-conv', p).forEach((el) => el.onclick = () => openConversation(el.dataset.id));
     if (window.innerWidth > 1280) { p.classList.remove('hidden'); $('#inboxRoot').classList.remove('no-profile'); }
   }
@@ -857,8 +874,8 @@
   // ============================================================
   async function pageCustomers(arg) {
     if (arg) return customerDetail(arg);
-    $('#main').innerHTML = `<div class="page"><div class="page-head"><h1>Customers</h1><input id="cuSearch" placeholder="Search Player ID, name, email…" style="max-width:320px"></div>
-      <div class="table-wrap"><table><thead><tr><th>Player ID</th><th>Name</th><th>Email</th><th>Chats</th><th>Open</th><th>Last seen</th><th></th></tr></thead><tbody id="cuBody"></tbody></table></div>
+    $('#main').innerHTML = `<div class="page"><div class="page-head"><h1>Customers</h1><input id="cuSearch" placeholder="Search mobile number, name, email…" style="max-width:320px"></div>
+      <div class="table-wrap"><table><thead><tr><th>Mobile</th><th>Name</th><th>Email</th><th>Chats</th><th>Open</th><th>Last seen</th><th></th></tr></thead><tbody id="cuBody"></tbody></table></div>
       <div class="row" style="margin-top:12px"><span id="cuInfo" class="muted"></span><span class="spacer"></span><button class="btn sm" id="cuPrev">← Prev</button><button class="btn sm" id="cuNext">Next →</button></div></div>`;
     let offset = 0; const limit = 50; let search = '';
     const load = async () => {
@@ -876,9 +893,9 @@
   }
   async function customerDetail(id) {
     const { customer: cu, conversations } = await api('GET', '/customers/' + id);
-    $('#main').innerHTML = `<div class="page"><div class="page-head"><h1><a href="#/customers">Customers</a> / ${esc(cu.player_id)}</h1><button class="btn" id="cuEdit">Edit</button></div>
+    $('#main').innerHTML = `<div class="page"><div class="page-head"><h1><a href="#/customers">Customers</a> / ${esc(cu.player_id)}</h1><div class="row" style="gap:6px">${blockBtn(cu, 'cuBlock')}<button class="btn" id="cuEdit">Edit</button></div></div>
       <div class="grid g2"><div class="card"><h2>Profile</h2>
-        <div class="kv"><span>Player ID</span><span>${esc(cu.player_id)}</span></div><div class="kv"><span>Name</span><span>${esc(cu.name || '—')}</span></div>
+        <div class="kv"><span>Mobile</span><span>${esc(cu.player_id)}</span></div><div class="kv"><span>Name</span><span>${esc(cu.name || '—')}</span></div>
         <div class="kv"><span>Email</span><span>${esc(cu.email || '—')}</span></div><div class="kv"><span>Status</span><span>${cu.online ? '🟢 Online' : 'Offline'} ${cu.is_blocked ? '· <b style="color:var(--danger)">Blocked</b>' : ''}</span></div>
         <div class="kv"><span>First seen</span><span>${fmtDT(cu.first_seen_at)}</span></div><div class="kv"><span>Last seen</span><span>${fmtDT(cu.last_seen_at)}</span></div>
         ${Object.entries(cu.metadata || {}).map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span></div>`).join('')}
@@ -886,6 +903,7 @@
       <div class="card"><h2>Conversations (${conversations.length})</h2>${conversations.map((c) => `<div class="prev-conv" data-id="${c.id}"><span class="badge ${c.status}">${c.status}</span> <span class="badge ${c.priority}">${c.priority}</span> ${fmtDT(c.created_at)} ${c.agent_name ? '· 👤 ' + esc(c.agent_name) : ''} ${c.rating ? '· ⭐' + c.rating : ''}<br><span class="muted">${esc((c.last_message_preview || '').slice(0, 90))}</span></div>`).join('') || '<p class="muted">None</p>'}</div></div></div>`;
     $$('.prev-conv').forEach((el) => el.onclick = () => { location.hash = '#/inbox/' + el.dataset.id; });
     $('#cuEdit').onclick = () => editCustomer(cu, () => customerDetail(id));
+    bindBlock(cu, 'cuBlock', () => customerDetail(id));
   }
 
   // ============================================================
@@ -1104,7 +1122,6 @@
           ${inp('title', 'Header title')}${inp('header_text', 'Header subtitle')}
           <label>Welcome message<textarea name="welcome_message" rows="2">${esc(w.welcome_message)}</textarea></label>
           <label>Offline message<textarea name="offline_message" rows="2">${esc(w.offline_message)}</textarea></label>
-          ${inp('player_id_label', 'Player ID field label')}
           <label>Language<select name="language"><option value="en" ${w.language === 'en' ? 'selected' : ''}>English</option><option value="bn" ${w.language === 'bn' ? 'selected' : ''}>বাংলা</option></select></label></div>
         <div class="card"><h2>Look</h2>
           <div class="grid g2">${inp('primary_color', 'Primary color', 'color')}${inp('secondary_color', 'Secondary color', 'color')}</div>
@@ -1114,7 +1131,6 @@
           <div class="grid g2">${inp('width', 'Width (px)', 'number', 'min="300" max="600"')}${inp('height', 'Height (px)', 'number', 'min="400" max="900"')}</div></div>
         <div class="card"><h2>Behaviour</h2>
           ${chk('show_faq', 'Show FAQ / knowledge base on the home screen')}
-          ${chk('require_player_id', 'Require Player ID before live chat')}
           ${chk('show_launcher', 'Show floating launcher button')}
           ${chk('enable_attachments', 'Allow customers to send files/images')}
           ${chk('enable_rating', 'Ask for a rating when a chat is resolved')}</div>
@@ -1122,7 +1138,7 @@
         <div><div class="wp-frame"><iframe id="wpFrame" src="/demo?preview=1"></iframe></div><small class="muted">Live preview — saves update it</small></div></div></div>`;
     $('#wf').onsubmit = async (e) => {
       e.preventDefault(); const f = e.target; const d = formData(f);
-      ['show_faq', 'require_player_id', 'show_launcher', 'enable_attachments', 'enable_rating'].forEach((k) => { d[k] = f[k].checked; });
+      ['show_faq', 'show_launcher', 'enable_attachments', 'enable_rating'].forEach((k) => { d[k] = f[k].checked; });
       if (await tryDo(() => api('PUT', '/settings/widget', d))) { toast('Widget saved'); $('#wpFrame').contentWindow.location.reload(); }
     };
   }
@@ -1138,7 +1154,7 @@
     $('#main').innerHTML = `<div class="page"><div class="page-head"><h1>Settings</h1></div>
       <div class="card"><h2>Embed code</h2><p class="muted">Paste this before <code>&lt;/body&gt;</code> on every page where the chat should appear.</p>
         <div class="code" id="snip">${esc(st.embed_snippet)}</div><button class="btn sm" id="copySnip" style="margin-top:8px">Copy</button>
-        <p class="muted" style="margin-top:12px">Optional attributes: <code>data-player-id</code> (auto-fill/skip the Player ID form), <code>data-player-hash</code> (verified identity), <code>data-name</code>, <code>data-email</code>, <code>data-open="true"</code> (open on load). JS API: <code>LiveSupport.open()</code>, <code>LiveSupport.close()</code>, <code>LiveSupport.identify({player_id, name, email, hash})</code>.</p></div>
+        <p class="muted" style="margin-top:12px">Optional attributes: <code>data-phone</code> (the customer's mobile number — skips the mobile number question), <code>data-player-hash</code> (verified identity), <code>data-name</code>, <code>data-email</code>, <code>data-open="true"</code> (open on load). JS API: <code>LiveSupport.open()</code>, <code>LiveSupport.close()</code>, <code>LiveSupport.identify({player_id, name, email, hash})</code>.</p></div>
       <form id="gf" class="card"><h2>General</h2>
         <label>Company name<input name="company_name" value="${esc(g.company_name)}"></label>
         <label class="check"><input type="checkbox" name="auto_assign" ${g.auto_assign ? 'checked' : ''}> Auto-assign new chats to the least busy online agent</label>
@@ -1154,10 +1170,10 @@
       ${sec ? `<form id="sf" class="card"><h2>Security</h2>
         <label>Allowed website domains — one per line. Use <code>*.example.com</code> for subdomains. <b>Leave empty to allow any site (not recommended in production).</b>
           <textarea name="allowed_domains" rows="4" placeholder="example.com\nwww.example.com">${esc((sec.allowed_domains || []).join('\n'))}</textarea></label>
-        <label>Identity verification secret (optional) — when set, sites can pass a signed Player ID so returning customers get their full chat history on any device.
+        <label>Identity verification secret (optional) — when set, sites can pass a signed mobile number so returning customers get their full chat history on any device.
           <div class="row"><input name="identity_secret" value="${esc(sec.identity_secret)}" placeholder="not set"><button type="button" class="btn" id="genSecret">Generate</button></div></label>
-        <details><summary class="muted">How to sign a Player ID</summary><div class="code" style="margin-top:8px">${esc(sampleHash)}</div></details>
-        <p class="muted">Each Player ID has one chat thread. Without verification, a new device continues the same thread but only sees messages from the moment it joined (earlier messages stay on the device that sent them).</p>
+        <details><summary class="muted">How to sign a mobile number</summary><div class="code" style="margin-top:8px">${esc(sampleHash)}</div></details>
+        <p class="muted">Every customer starts by giving a valid 11-digit mobile number; each number has one chat thread. Without verification, a new device continues the same thread but only sees messages from the moment it joined (earlier messages stay on the device that sent them).</p>
         <button class="btn primary">Save security</button></form>` : ''}</div>`;
     $('#copySnip').onclick = () => { navigator.clipboard.writeText(st.embed_snippet); toast('Copied'); };
     $('#gf').onsubmit = async (e) => { e.preventDefault(); const f = e.target;

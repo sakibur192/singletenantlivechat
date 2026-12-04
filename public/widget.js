@@ -20,12 +20,12 @@
       related: 'Related questions', more: 'More questions', stillHelp: 'Still need help?', enterId: 'Please enter your {label} to continue.', cont: 'Continue', welcome: 'Welcome to Live Support!',
       type: 'Type a message…', online: 'We are online', offline: 'We are offline', noResult: 'No matching questions', resolved: 'This chat has been resolved.', rate: 'How was your experience?', rated: 'Thank you for rating us!',
       newChat: 'Start a new chat', typing: 'is typing…', failed: 'Not sent — tap to retry', attach: 'Attach file', sending: 'Sending…', error: 'Something went wrong. Please try again.', name: 'Your name (optional)', history: 'Your conversations', poweredBy: 'Live Support', you: 'You', agent: 'Support', reply: 'Reply', voice: 'Voice message', photo: 'Photo', recording: 'Recording…', noMic: 'Microphone not available (needs HTTPS and permission).',
-      helpTopics: 'Help topics', chooseTopic: 'Choose what you need help with, or type your message below.', solved: 'Solved, thanks', talkAgent: 'Talk to an agent', addPhoto: 'Add photo', skip: 'Skip', cancel: 'Cancel', optional: 'optional', checkDetails: 'Please check your details:', sendReq: 'Send to support', edit: 'Edit', badNumber: 'Please enter a valid amount (numbers only).', badPhone: 'Please enter a valid mobile number (01XXXXXXXXX).', badId: 'That ID does not look right. Please check and type it again.', pickOption: 'Please choose one of the buttons below.', useButtons: 'Please use the buttons below.', required: 'This is required.' },
+      helpTopics: 'Help topics', chooseTopic: 'Choose what you need help with, or type your message below.', solved: 'Solved, thanks', talkAgent: 'Talk to an agent', addPhoto: 'Add photo', skip: 'Skip', cancel: 'Cancel', optional: 'optional', checkDetails: 'Please check your details:', sendReq: 'Send to support', edit: 'Edit', badNumber: 'Please enter a valid amount (numbers only).', badPhone: 'Please enter a valid 11-digit Bangladeshi mobile number (013–019, e.g. 01712345678).', badId: 'That ID does not look right. Please check and type it again.', pickOption: 'Please choose one of the buttons below.', useButtons: 'Please use the buttons below.', required: 'This is required.', phoneGate: 'To start, please enter your mobile number (11 digits, e.g. 01712345678).' },
     bn: { search: 'উত্তর খুঁজুন…', faq: 'সাধারণ প্রশ্নাবলি', live: 'লাইভ চ্যাট শুরু করুন', liveSub: 'আমাদের সাপোর্ট টিমের সাথে কথা বলুন', back: 'পেছনে', helpful: 'এটি কি সাহায্য করেছে?', yes: 'হ্যাঁ', no: 'না', thanks: 'মতামতের জন্য ধন্যবাদ!',
       related: 'সম্পর্কিত প্রশ্ন', more: 'আরও প্রশ্ন', stillHelp: 'আরও সাহায্য লাগবে?', enterId: 'চালিয়ে যেতে আপনার {label} দিন।', cont: 'চালিয়ে যান', welcome: 'লাইভ সাপোর্টে স্বাগতম!',
       type: 'মেসেজ লিখুন…', online: 'আমরা অনলাইনে আছি', offline: 'আমরা এখন অফলাইনে', noResult: 'কোনো প্রশ্ন পাওয়া যায়নি', resolved: 'চ্যাটটি সমাধান করা হয়েছে।', rate: 'আপনার অভিজ্ঞতা কেমন ছিল?', rated: 'রেটিং দেওয়ার জন্য ধন্যবাদ!',
       newChat: 'নতুন চ্যাট শুরু করুন', typing: 'লিখছেন…', failed: 'পাঠানো যায়নি — আবার চেষ্টা করুন', attach: 'ফাইল যুক্ত করুন', sending: 'পাঠানো হচ্ছে…', error: 'সমস্যা হয়েছে। আবার চেষ্টা করুন।', name: 'আপনার নাম (ঐচ্ছিক)', history: 'আপনার কথোপকথন', poweredBy: 'লাইভ সাপোর্ট', you: 'আপনি', agent: 'সাপোর্ট', reply: 'উত্তর দিন', voice: 'ভয়েস মেসেজ', photo: 'ছবি', recording: 'রেকর্ড হচ্ছে…', noMic: 'মাইক্রোফোন পাওয়া যায়নি (HTTPS ও অনুমতি লাগবে)।',
-      helpTopics: 'সাহায্যের বিষয়', chooseTopic: 'কোন বিষয়ে সাহায্য লাগবে বেছে নিন, অথবা নিচে মেসেজ লিখুন।', solved: 'সমাধান হয়েছে, ধন্যবাদ', talkAgent: 'এজেন্টের সাথে কথা বলুন', addPhoto: 'ছবি দিন', skip: 'এড়িয়ে যান', cancel: 'বাতিল', optional: 'ঐচ্ছিক', checkDetails: 'আপনার তথ্যগুলো একবার দেখে নিন:', sendReq: 'সাপোর্টে পাঠান', edit: 'আবার লিখুন', badNumber: 'সঠিক পরিমাণ লিখুন (শুধু সংখ্যা)।', badPhone: 'সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)।', badId: 'আইডিটি সঠিক মনে হচ্ছে না। আবার দেখে লিখুন।', pickOption: 'নিচের বোতাম থেকে একটি বেছে নিন।', useButtons: 'নিচের বোতাম ব্যবহার করুন।', required: 'এটি দিতেই হবে।' },
+      helpTopics: 'সাহায্যের বিষয়', chooseTopic: 'কোন বিষয়ে সাহায্য লাগবে বেছে নিন, অথবা নিচে মেসেজ লিখুন।', solved: 'সমাধান হয়েছে, ধন্যবাদ', talkAgent: 'এজেন্টের সাথে কথা বলুন', addPhoto: 'ছবি দিন', skip: 'এড়িয়ে যান', cancel: 'বাতিল', optional: 'ঐচ্ছিক', checkDetails: 'আপনার তথ্যগুলো একবার দেখে নিন:', sendReq: 'সাপোর্টে পাঠান', edit: 'আবার লিখুন', badNumber: 'সঠিক পরিমাণ লিখুন (শুধু সংখ্যা)।', badPhone: 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (013–019 দিয়ে শুরু, যেমন 01712345678)।', badId: 'আইডিটি সঠিক মনে হচ্ছে না। আবার দেখে লিখুন।', pickOption: 'নিচের বোতাম থেকে একটি বেছে নিন।', useButtons: 'নিচের বোতাম ব্যবহার করুন।', required: 'এটি দিতেই হবে।', phoneGate: 'শুরু করতে আপনার মোবাইল নম্বর দিন (১১ ডিজিট, যেমন 01712345678)।' },
   };
 
   var cfg = null, t = T.en, root, shadow, panel, launcher, badge;
@@ -147,7 +147,8 @@
   // ---------------------------------------------------------- init
   function init() {
     api('GET', '/config').then(function (c) {
-      cfg = c.widget; t = T[cfg.language] || T.en; state.online = c.online; state.company = c.company_name;
+      cfg = c.widget; t = T[cfg.language] || T.en;
+      cfg.require_player_id = true; /* a valid mobile number is always required before chatting */ state.online = c.online; state.company = c.company_name;
       state.session = loadSession();
       root = document.createElement('div');
       root.id = 'live-support-desk';
@@ -166,8 +167,10 @@
       wrap.appendChild(panel);
 
       // data-player-id: identify silently (switch identity if another player was stored)
-      if (DATA.playerId && (!state.session || state.session.player_id !== DATA.playerId)) {
-        identify({ player_id: DATA.playerId, hash: DATA.playerHash, name: DATA.name, email: DATA.email }, true);
+      var hostId = normPhone(DATA.phone || DATA.playerId); // the host site may pass the customer's mobile number
+      if (state.session && !normPhone(state.session.player_id)) saveSession(null); // an old session without a valid number
+      if (hostId && (!state.session || state.session.player_id !== hostId)) {
+        identify({ player_id: hostId, hash: DATA.playerHash, name: DATA.name, email: DATA.email }, true);
       }
       if (state.session) checkSession();
       render();
@@ -280,8 +283,7 @@
   function startLive() {
     if (!cfg.show_faq || state.screen === 'home') api('POST', '/faq-events', { event_type: 'live_chat_click' }).catch(function () {});
     if (state.session) return go('chat');
-    if (!cfg.require_player_id) return identify({}).then(function () { go('chat'); }).catch(function (e) { alertErr(e); });
-    go('identify');
+    go('chat'); // the chat itself asks for the mobile number first
   }
   function identify(o, silent) {
     return api('POST', '/sessions/identify', { player_id: o.player_id || undefined, player_hash: o.hash || undefined, name: o.name || undefined, email: o.email || undefined })
@@ -294,16 +296,17 @@
       }).catch(function (e) { if (!silent) throw e; console.warn('[LiveSupport]', e.message); });
   }
   function renderIdentify() {
-    var label = cfg.player_id_label || 'Player ID';
-    panel.innerHTML = header(true, cfg.title) + '<div class="bd"><form class="idf" id="ls-id"><h3>' + t.welcome + '</h3><p>' + esc(t.enterId.replace('{label}', label)) + '</p>' +
-      '<input name="pid" placeholder="' + esc(label) + '" maxlength="150" required autocomplete="off">' +
+    panel.innerHTML = header(true, cfg.title) + '<div class="bd"><form class="idf" id="ls-id"><h3>' + t.welcome + '</h3><p>' + esc(t.phoneGate) + '</p>' +
+      '<input name="pid" type="tel" inputmode="numeric" placeholder="01XXXXXXXXX" maxlength="20" required autocomplete="tel">' +
       '<input name="nm" placeholder="' + t.name + '" maxlength="150" autocomplete="name">' +
       '<div class="err" id="ls-err"></div><button class="btn pri" type="submit">' + t.cont + '</button></form></div>';
     bindHeader();
     var f = $('#ls-id'); f.pid.focus();
     f.onsubmit = function (e) {
       e.preventDefault(); var btn = f.querySelector('button'); btn.disabled = true; $('#ls-err').textContent = '';
-      identify({ player_id: f.pid.value.trim(), name: f.nm.value.trim() }).then(function () { history.pop(); state.screen = 'chat'; render(); })
+      var ph = normPhone(f.pid.value);
+      if (!ph) { $('#ls-err').textContent = t.badPhone; btn.disabled = false; return; }
+      identify({ player_id: ph, name: f.nm.value.trim() }).then(function () { history.pop(); state.screen = 'chat'; render(); })
         .catch(function (err) { var el = $('#ls-err'); if (el) el.textContent = err.message; btn.disabled = false; });
     };
   }
@@ -367,9 +370,10 @@
       }
       return h;
     }
-    if (bot.needId) {
-      return botBubble('<div class="tx">' + esc(t.enterId.replace('{label}', cfg.player_id_label || 'Player ID')) + '</div>') +
-        chips([{ act: 'cancelid', label: '✖ ' + t.cancel, cls: 'ghost' }]);
+    if (bot.needId || !state.session) {
+      // the opening: nothing else is possible until a valid mobile number is given
+      return (state.messages.length ? '' : botBubble('<div class="tx">' + linkify(cfg.welcome_message) + '</div>')) +
+        botBubble('<div class="tx">📱 ' + esc(t.phoneGate) + '</div>');
     }
     if (!state.messages.length || bot.showMenu) {
       if (!state.messages.length) h += botBubble('<div class="tx">' + linkify(cfg.welcome_message) + '</div>');
@@ -417,9 +421,6 @@
     api('POST', '/faq-events', { event_type: 'click', faq_id: id }).catch(function () {});
     return api('GET', '/faqs/' + id).then(function (faq) {
       var fields = (faq.fields || []).slice();
-      var hasPid = fields.some(function (x) { return x.type === 'player_id'; });
-      // a request needs to know who is asking: ask the Player ID first if we don't know it yet
-      if (!state.session && !hasPid && cfg.require_player_id) fields.unshift({ id: '__pid', label: t.enterId.replace('{label}', cfg.player_id_label || 'Player ID'), type: 'player_id', required: true });
       bot.flow = { faq: faq, fields: fields, i: 0, answers: {}, atts: [], log: [{ from: 'me', text: faq.question }], cid: uid(), asked: {} };
       bot.showMenu = false; bot.needId = false;
       if (faq.answer) bot.flow.log.push({ from: 'bot', text: faq.answer });
@@ -436,7 +437,6 @@
     var f = bot.flow; if (!f) return;
     while (f.i < f.fields.length) {
       var cur = f.fields[f.i];
-      if (cur.type === 'player_id' && state.session && state.session.player_id) { f.answers[cur.id] = state.session.player_id; f.i++; continue; }
       if (!f.asked[f.i]) { f.asked[f.i] = true; f.log.push({ from: 'bot', text: cur.label + (cur.required || cur.type === 'player_id' ? '' : ' (' + t.optional + ')') }); }
       break;
     }
@@ -465,11 +465,6 @@
     var err = v ? fieldError(cur, v) : null;
     if (err) { f.log.push({ from: 'me', text: v }); f.log.push({ from: 'bot', text: err, err: true }); return redrawBot(); }
     f.log.push({ from: 'me', text: v });
-    if (cur.type === 'player_id' && (!state.session || state.session.player_id !== v)) {
-      // first time we learn who this is: start their session, then continue the form
-      return identify({ player_id: v }).then(function () { f.answers[cur.id] = v; f.i++; connect(); advance(); })
-        .catch(function (e) { f.log.push({ from: 'bot', text: e.message || t.error, err: true }); redrawBot(); });
-    }
     f.answers[cur.id] = v; f.i++; advance();
   }
 
@@ -502,7 +497,6 @@
   // make sure we have a customer session (asks the Player ID if needed), then run fn
   function ensureIdThen(fn) {
     if (state.session) return fn();
-    if (!cfg.require_player_id) return identify({}).then(fn).catch(function (e) { $('#ls-typ').textContent = e.message || t.error; });
     bot.needId = true; bot.afterId = fn; redrawBot();
   }
 
@@ -534,17 +528,17 @@
   function submitComposer() {
     var ta = $('#ls-ta'); if (!ta) return;
     var v = ta.value.trim();
-    if (bot.needId) {
+    if (bot.needId || !state.session) {
       if (!v) return;
-      if (!/^[\w.@\-+:]{1,150}$/.test(v)) { $('#ls-typ').textContent = t.badId; return; }
+      var ph = normPhone(v);
+      if (!ph) { $('#ls-typ').textContent = t.badPhone; return; }
       ta.value = ''; ta.style.height = 'auto';
-      return identify({ player_id: v }).then(function () {
-        bot.needId = false; connect(); var tp = $('#ls-typ'); if (tp) tp.textContent = '';
+      return identify({ player_id: ph }).then(function () {
+        bot.needId = false; bot.showMenu = true;
         var fn = bot.afterId; bot.afterId = null;
-        var pending = bot.pendingText; bot.pendingText = null;
-        drawMessages();
-        if (fn) fn(); else if (pending) send({ content: pending });
-      }).catch(function (e) { $('#ls-typ').textContent = e.message || t.error; });
+        render(); // the full chat (topics, attachments) unlocks now
+        if (fn) fn();
+      }).catch(function (e) { var tp = $('#ls-typ'); if (tp) tp.textContent = e.message || t.error; });
     }
     if (bot.flow) {
       if (bot.flow.info) { bot.flow = null; } // typing after reading an answer = talk to an agent
@@ -552,10 +546,6 @@
       else { $('#ls-typ').textContent = t.useButtons; return; }
     }
     if (!v) return;
-    if (!state.session) {
-      if (!cfg.require_player_id) { ta.value = ''; return identify({}).then(function () { connect(); send({ content: v }); }); }
-      bot.pendingText = v; bot.needId = true; ta.value = ''; ta.style.height = 'auto'; return redrawBot();
-    }
     bot.showMenu = false;
     send();
   }
@@ -576,9 +566,10 @@
       '<div class="bd" id="ls-bd"><div class="msgs" id="ls-msgs"></div></div><div class="typ" id="ls-typ"></div>' +
       '<div id="ls-reply"></div>' +
       '<div class="cmp" id="ls-cmp">' +
-      '<button class="ib" id="ls-topics" title="' + t.helpTopics + '">☰</button>' +
-      (cfg.enable_attachments ? '<button class="ib" id="ls-att" title="' + t.attach + '">📎</button><input type="file" id="ls-file" style="display:none" multiple accept="image/*,audio/*,.pdf,.txt,.zip,.doc,.docx">' : '') +
-      '<textarea id="ls-ta" rows="1" placeholder="' + t.type + '" maxlength="5000"></textarea>' +
+      (state.session ? '<button class="ib" id="ls-topics" title="' + t.helpTopics + '">☰</button>' : '') +
+      (cfg.enable_attachments && state.session ? '<button class="ib" id="ls-att" title="' + t.attach + '">📎</button><input type="file" id="ls-file" style="display:none" multiple accept="image/*,audio/*,.pdf,.txt,.zip,.doc,.docx">' : '') +
+      (state.session ? '<textarea id="ls-ta" rows="1" placeholder="' + t.type + '" maxlength="5000"></textarea>'
+        : '<textarea id="ls-ta" rows="1" placeholder="01XXXXXXXXX" inputmode="numeric" autocomplete="tel" maxlength="20"></textarea>') +
       '<button class="ib snd" id="ls-send" aria-label="Send">' + (cfg.enable_attachments ? MIC : ICONS.send) + '</button></div>' +
       '<div class="lb" id="ls-lb" style="display:none"><img alt=""><button class="x" data-lbx>✕</button></div>';
     bindHeader();
@@ -648,6 +639,12 @@
     if (a && a.mime_type.indexOf('audio/') === 0) return '🎤 ' + t.voice;
     if (a && a.mime_type.indexOf('image/') === 0) return '📷 ' + t.photo;
     return a ? '📎 ' + a.file_name : '';
+  }
+  // Bangladeshi mobile → exactly 11 digits 01[3-9]XXXXXXXX (accepts +880, spaces, dashes, Bangla digits)
+  function normPhone(v) {
+    if (v === undefined || v === null) return null;
+    var d = String(v).trim().replace(/[০-৯]/g, function (c) { return String('০১২৩৪৫৬৭৮৯'.indexOf(c)); }).replace(/[\s\-().]/g, '').replace(/^\+?880(?=1)/, '0');
+    return /^01[3-9]\d{8}$/.test(d) ? d : null;
   }
   function attUrl(u) { return /^(blob:|https?:)/.test(u) ? u : BASE + u; }
 
@@ -934,7 +931,7 @@
     };
     var fail = function (e) {
       local._pending = false; local._failed = true; upsertMessage(local); drawMessages();
-      if (e && e.code === 'session_expired') { saveSession(null); go('identify'); }
+      if (e && e.code === 'session_expired') { saveSession(null); disconnect(); state.conv = null; render(); }
       else if (e && e.message) $('#ls-typ').textContent = e.message;
     };
     if (state.socket && state.socket.connected) {
@@ -989,7 +986,7 @@
         });
       });
       s.on('connect_error', function (e) {
-        if (e.message === 'session_expired') { saveSession(null); disconnect(); if (state.screen === 'chat') go('identify'); }
+        if (e.message === 'session_expired') { saveSession(null); disconnect(); state.conv = null; if (state.screen === 'chat') render(); }
       });
       s.on('chat:session:revoked', function () { saveSession(null); disconnect(); state.conv = null; state.messages = []; state.screen = 'chat'; bot.flow = null; bot.showMenu = true; render(); });
       s.on('chat:message:new', function (m) {
