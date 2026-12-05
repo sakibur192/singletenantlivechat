@@ -598,14 +598,18 @@
       var voice = cfg.enable_attachments && !ta.value.trim() && !!state.session && !bot.flow && !bot.needId;
       if (voice) startRecording(); else { submitComposer(); refreshBtn(); }
     };
-    $('#ls-topics').onclick = function () {
+    var topicsBtn = $('#ls-topics'); // only shown once the customer has entered their number
+    if (topicsBtn) topicsBtn.onclick = function () {
       if (bot.flow && !bot.flow.info) return; // finish or cancel the current form first
       bot.flow = null; bot.needId = false; bot.menuCat = null; bot.showMenu = !bot.showMenu || !state.messages.length;
       redrawBot(); refreshBtn();
     };
     if (cfg.enable_attachments) {
-      $('#ls-att').onclick = function () { ensureIdThen(function () { $('#ls-file').click(); }); };
-      $('#ls-file').onchange = function (e) { var files = Array.prototype.slice.call(e.target.files); e.target.value = ''; sendFiles(files); };
+      var attBtn = $('#ls-att'); // only shown once the customer has entered their number
+      if (attBtn) {
+        attBtn.onclick = function () { ensureIdThen(function () { $('#ls-file').click(); }); };
+        $('#ls-file').onchange = function (e) { var files = Array.prototype.slice.call(e.target.files); e.target.value = ''; sendFiles(files); };
+      }
       ta.addEventListener('paste', function (e) {
         var items = (e.clipboardData && e.clipboardData.files) ? Array.prototype.slice.call(e.clipboardData.files) : [];
         if (items.length) { e.preventDefault(); sendFiles(items); }
