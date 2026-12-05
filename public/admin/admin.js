@@ -122,6 +122,11 @@
     const mine = S.agents.find((x) => x.id === S.me.id);
     if (mine) $('#presence').value = mine.presence === 'offline' ? 'online' : mine.presence;
   }
+  // ---------- phone menu (☰) ----------
+  const closeNav = () => $('#app').classList.remove('nav-open');
+  $('#mMenu').onclick = () => $('#app').classList.toggle('nav-open');
+  $('#sideBackdrop').onclick = closeNav;
+  $$('#nav a, .me-links a').forEach((a) => a.addEventListener('click', closeNav));
   $('#presence').onchange = (e) => S.socket && S.socket.emit('agent:presence:update', { presence: e.target.value }, (r) => !r.ok && toast(r.error, true));
 
   // ---------- Socket ----------
@@ -130,13 +135,14 @@
     const s = io({ transports: ['websocket', 'polling'] });
     S.socket = s;
     const conn = $('#conn');
+    const mconn = (ok) => { const m = $('#mConn'); if (m) m.className = 'mconn ' + (ok ? 'ok' : 'bad'); };
     s.on('connect', () => {
-      conn.textContent = '● Connected'; conn.className = 'conn ok';
+      conn.textContent = '● Connected'; conn.className = 'conn ok'; mconn(true);
       if (S.inbox && S.inbox.openId) s.emit('agent:conversation:join', { conversation_id: S.inbox.openId }, () => {});
       if (S.page === 'inbox') { loadConvList(); if (S.inbox && S.inbox.openId) loadMessages(); }
     });
-    s.on('disconnect', () => { conn.textContent = '● Reconnecting…'; conn.className = 'conn bad'; });
-    s.on('connect_error', (e) => { conn.textContent = '● ' + e.message; conn.className = 'conn bad'; if (e.message === 'unauthorized') showLogin(); });
+    s.on('disconnect', () => { conn.textContent = '● Reconnecting…'; conn.className = 'conn bad'; mconn(false); });
+    s.on('connect_error', (e) => { conn.textContent = '● ' + e.message; conn.className = 'conn bad'; mconn(false); if (e.message === 'unauthorized') showLogin(); });
 
     s.on('inbox:conversation:new', (c) => {
       beep();
@@ -213,7 +219,8 @@
       if (!r) return;
       if (S.inbox) { S.inbox.counts = r.counts; renderViewCounts(); }
       const unread = (S.inbox ? S.inbox.items : []).reduce((a, c) => a + (c.unread_agent || 0), 0);
-      const n = $('#navUnread'); n.textContent = r.counts.unassigned + r.counts.mine; n.classList.toggle('hidden', !(r.counts.unassigned + r.counts.mine));
+      const total = r.counts.unassigned + r.counts.mine;
+      for (const n of [$('#navUnread'), $('#mUnread')]) { n.textContent = total; n.classList.toggle('hidden', !total); }
       document.title = (unread ? `(${unread}) ` : '') + 'Live Support Desk';
     }, 400);
   }
@@ -227,12 +234,28 @@
     const fn = PAGES[page] || pageInbox;
     S.page = PAGES[page] ? page : 'inbox';
     $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.page === S.page));
+    const act = $(`#nav a[data-page="${S.page}"]`);
+    $('#mTitle').textContent = page === 'profile' ? 'My profile' : act ? act.childNodes[1].textContent.trim() : 'Support Desk';
+    $('#app').classList.remove('nav-open');
+    closeModal(); // a popup never stays over a different page (e.g. after the phone's Back button)
     if (S.page !== 'inbox' && S.inbox && S.inbox.openId && S.socket) S.socket.emit('agent:conversation:leave', { conversation_id: S.inbox.openId });
     if (S.page !== 'inbox') S.inbox = null;
     $('#main').scrollTop = 0;
     Promise.resolve(fn(arg)).catch((e) => toast(e.message, true));
   }
   window.addEventListener('hashchange', route);
+  function labelTables(root) {
+    root.querySelectorAll('.table-wrap table').forEach((t) => {
+      const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+      if (!heads.length) return;
+      t.querySelectorAll('tbody tr').forEach((tr) => [...tr.children].forEach((td, i) => {
+        if (td.tagName === 'TD' && td.dataset.label === undefined) td.dataset.label = td.colSpan > 1 ? '' : (heads[i] || '');
+      }));
+    });
+  }
+  let labelQueued = false;
+  new MutationObserver(() => { if (labelQueued) return; labelQueued = true; requestAnimationFrame(() => { labelQueued = false; labelTables($('#main')); }); })
+    .observe($('#main'), { childList: true, subtree: true });
 
   // ============================================================
   // Dashboard
@@ -320,6 +343,11 @@
       </div>
       <div class="ib-list">
         <div class="ib-search">
+          <select id="ibViewSel" class="ib-viewsel" aria-label="Show">
+            <option value="inbox">Inbox</option><option value="unassigned">Unassigned</option><option value="mine">Assigned to Me</option>
+            <option value="pending">Pending</option><option value="resolved">Resolved</option><option value="all">All Conversations</option>
+            ${S.tags.map((t) => `<option value="tag:${t.id}">🏷 ${esc(t.name)}</option>`).join('')}
+          </select>
           <input id="ibSearch" placeholder="Search mobile number, name, message…" />
           <select id="ibPriority"><option value="">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
         </div>
@@ -327,13 +355,22 @@
       </div>
       <div class="ib-chat" id="ibChat"><div class="empty"><div class="big">💬</div><p>Select a conversation to start chatting</p></div></div>
       <div class="ib-profile hidden" id="ibProfile"></div>
+      <div class="ib-backdrop" id="ibBackdrop"></div>
     </div>`;
+    $('#ibBackdrop').onclick = closeProfileDrawer;
     $$('#ibViews a').forEach((a) => a.onclick = (e) => {
       e.preventDefault();
       S.inbox.view = a.dataset.view || 'all'; S.inbox.tag = a.dataset.tag || '';
       $$('#ibViews a').forEach((x) => x.classList.toggle('active', x === a));
+      $('#ibViewSel').value = a.dataset.tag ? 'tag:' + a.dataset.tag : S.inbox.view;
       loadConvList();
     });
+    $('#ibViewSel').onchange = (e) => {
+      const v = e.target.value; const isTag = v.startsWith('tag:');
+      S.inbox.view = isTag ? 'all' : v; S.inbox.tag = isTag ? v.slice(4) : '';
+      $$('#ibViews a').forEach((x) => x.classList.toggle('active', isTag ? x.dataset.tag === S.inbox.tag : (!x.dataset.tag && x.dataset.view === v)));
+      loadConvList();
+    };
     $('#ibViews a[data-view="inbox"]').classList.add('active');
     let st; $('#ibSearch').oninput = (e) => { clearTimeout(st); st = setTimeout(() => { S.inbox.search = e.target.value.trim(); loadConvList(); }, 300); };
     $('#ibPriority').onchange = (e) => { S.inbox.priority = e.target.value; loadConvList(); };
@@ -358,7 +395,12 @@
       renderConvList(); renderViewCounts(); bumpCounts();
     } finally { listLoading = false; }
   }
-  function renderViewCounts() { if (!S.inbox) return; $$('#ibViews [data-c]').forEach((s) => { const n = S.inbox.counts[s.dataset.c]; s.textContent = n ? n : ''; }); }
+  function renderViewCounts() {
+    if (!S.inbox) return;
+    $$('#ibViews [data-c]').forEach((s) => { const n = S.inbox.counts[s.dataset.c]; s.textContent = n ? n : ''; });
+    const names = { inbox: 'Inbox', unassigned: 'Unassigned', mine: 'Assigned to Me', pending: 'Pending' };
+    $$('#ibViewSel option').forEach((o) => { if (names[o.value]) { const n = S.inbox.counts[o.value]; o.textContent = names[o.value] + (n ? ` (${n})` : ''); } });
+  }
   function matchesView(c) {
     const ib = S.inbox; const v = ib.view; const active = c.status === 'open' || c.status === 'pending';
     if (ib.priority && c.priority !== ib.priority) return false;
@@ -409,7 +451,10 @@
     if (ib.openId && ib.openId !== id) S.socket && S.socket.emit('agent:conversation:leave', { conversation_id: ib.openId });
     if (typeof stopVoice === 'function') stopVoice();
     ib.openId = id; ib.mode = 'reply';
-    history.replaceState(null, '', '#/inbox/' + id);
+    const root = $('#inboxRoot'); if (root) { root.classList.add('has-open'); root.classList.remove('drawer-open'); } // phones: show the chat full screen
+    // phones: opening a chat is a step in history, so the phone's Back button returns to the list
+    if (window.innerWidth <= 760 && !/^#\/inbox\/./.test(location.hash)) history.pushState({ chat: 1 }, '', '#/inbox/' + id);
+    else history.replaceState(history.state, '', '#/inbox/' + id);
     renderConvList();
     const d = await api('GET', '/conversations/' + id);
     if (S.inbox !== ib || ib.openId !== id) return;
@@ -710,6 +755,7 @@
     const agentOpts = S.agents.filter((a) => a.is_active).map((a) => `<option value="${a.id}" ${a.id === c.assigned_agent_id ? 'selected' : ''}>${esc(a.display_name || a.name)} ${a.presence === 'online' ? '🟢' : ''}</option>`).join('');
     const canAssignAny = can('supervisor');
     h.innerHTML = `
+      <button class="btn sm h-back" id="hBack" title="Back to conversations">←</button>
       <div class="av-wrap"><span class="avatar">${esc(initials(c.customer_name || c.player_id))}</span><span class="dot ${c.customer_online ? 'on' : ''}"></span></div>
       <div class="who"><b>${esc(c.player_id)}</b>${c.customer_name ? ' · ' + esc(c.customer_name) : ''}<br><small class="muted">${c.customer_online ? 'Online now' : 'Offline'} · started ${fmtDT(c.created_at)}${c.rating ? ' · ⭐ ' + c.rating : ''}</small></div>
       <select id="hStatus" title="Status">${['open', 'pending', 'resolved', 'closed'].map((s) => `<option ${s === c.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
@@ -719,7 +765,11 @@
         : (c.assigned_agent_id ? `<small class="muted">👤 ${esc(c.agent_name)}</small>` : '<button class="btn sm" id="hClaim">Assign to me</button>')}
       ${c.assigned_agent_id === S.me.id || canAssignAny ? '<button class="btn sm" id="hTransfer">Transfer</button>' : ''}
       ${c.status === 'resolved' || c.status === 'closed' ? '<button class="btn sm" id="hReopen">Reopen</button>' : '<button class="btn sm primary" id="hResolve">✓ Resolve</button>'}
-      <button class="btn sm" id="hProfile" title="Customer profile">👤</button>`;
+      <button class="btn sm" id="hProfile" title="Customer details, block, tags">👤</button>`;
+    $('#hBack').onclick = () => {
+      if (history.state && history.state.chat) return history.back(); // same as the phone's Back button
+      const r = $('#inboxRoot'); r.classList.remove('has-open', 'drawer-open'); history.replaceState(null, '', '#/inbox');
+    };
     $('#hStatus').onchange = (e) => setConvStatus(e.target.value);
     $('#hPriority').onchange = (e) => tryDo(() => api('PATCH', `/conversations/${c.id}/priority`, { priority: e.target.value }));
     $('#hAssign') && ($('#hAssign').onchange = (e) => tryDo(() => api('PATCH', `/conversations/${c.id}/assign`, { agent_id: e.target.value || null })));
@@ -727,7 +777,12 @@
     $('#hResolve') && ($('#hResolve').onclick = () => setConvStatus('resolved'));
     $('#hReopen') && ($('#hReopen').onclick = () => setConvStatus('open'));
     $('#hTransfer') && ($('#hTransfer').onclick = transferDialog);
-    $('#hProfile').onclick = () => { $('#ibProfile').classList.toggle('hidden'); $('#inboxRoot').classList.toggle('no-profile', $('#ibProfile').classList.contains('hidden')); };
+    $('#hProfile').onclick = () => {
+      if (window.innerWidth <= 1280) { // narrow screens & phones: the customer panel slides over the chat
+        $('#ibProfile').classList.remove('hidden'); $('#inboxRoot').classList.toggle('drawer-open'); return;
+      }
+      $('#ibProfile').classList.toggle('hidden'); $('#inboxRoot').classList.toggle('no-profile', $('#ibProfile').classList.contains('hidden'));
+    };
   }
   function setConvStatus(status) {
     const c = S.inbox.conv;
@@ -808,10 +863,12 @@
     if (nearBottom || m.sender_type === 'agent') box.scrollTop = box.scrollHeight;
   }
 
+  function closeProfileDrawer() { const r = $('#inboxRoot'); if (r) r.classList.remove('drawer-open'); }
   function renderProfile() {
     const ib = S.inbox; const cu = ib.customer; const p = $('#ibProfile'); if (!p) return;
     const meta = cu.metadata && typeof cu.metadata === 'object' ? Object.entries(cu.metadata) : [];
     p.innerHTML = `
+      <button class="btn sm p-close" id="pClose">✕ Close</button>
       <div class="section" style="text-align:center"><span class="avatar" style="width:56px;height:56px;font-size:18px">${esc(initials(cu.name || cu.player_id))}</span>
         <h3 style="margin-top:8px">${esc(cu.player_id)}</h3><div class="muted">${esc(cu.name || 'No name')}</div>${cu.is_blocked ? '<span class="badge urgent">Blocked</span>' : ''}</div>
       <div class="section">
@@ -833,6 +890,7 @@
     $('#pTagAdd').onclick = addTag;
     $('#pTagIn').onkeydown = (e) => { if (e.key === 'Enter') addTag(); };
     $('#pNotesSave').onclick = async () => { if (await tryDo(() => api('PATCH', `/customers/${cu.id}`, { notes: $('#pNotes').value }))) toast('Notes saved'); };
+    $('#pClose').onclick = closeProfileDrawer;
     $('#pEdit').onclick = () => editCustomer(cu, async () => { const d = await api('GET', '/conversations/' + ib.openId); ib.customer = d.customer; renderProfile(); });
     bindBlock(cu, 'pBlock', (blocked) => { ib.customer = { ...ib.customer, is_blocked: blocked }; renderProfile(); });
     $$('.prev-conv', p).forEach((el) => el.onclick = () => openConversation(el.dataset.id));
@@ -1159,12 +1217,11 @@
         <label>Company name<input name="company_name" value="${esc(g.company_name)}"></label>
         <label class="check"><input type="checkbox" name="auto_assign" ${g.auto_assign ? 'checked' : ''}> Auto-assign new chats to the least busy online agent</label>
         <label class="check"><input type="checkbox" name="sound_notifications" ${g.sound_notifications ? 'checked' : ''}> Sound notifications in the inbox</label>
-        <label>Reopen a resolved chat if the customer replies within (hours) — after that a new chat is created<input name="reopen_resolved_within_hours" type="number" min="0" max="720" value="${g.reopen_resolved_within_hours}"></label>
         <button class="btn primary">Save general</button></form>
       <form id="bf" class="card"><h2>Business hours</h2>
         <label class="check"><input type="checkbox" name="enabled" ${bh.enabled ? 'checked' : ''}> Enable business hours (outside these hours the widget shows the offline message)</label>
         <label>Timezone<input name="timezone" value="${esc(bh.timezone)}" placeholder="Asia/Dhaka"></label>
-        <table><tbody>${days.map((d, i) => { const x = bh.days[i] || bh.days[String(i)] || { enabled: false, open: '09:00', close: '18:00' }; return `<tr><td><label class="check" style="margin:0"><input type="checkbox" name="d${i}_on" ${x.enabled ? 'checked' : ''}> ${d}</label></td>
+        <table class="bh"><tbody>${days.map((d, i) => { const x = bh.days[i] || bh.days[String(i)] || { enabled: false, open: '09:00', close: '18:00' }; return `<tr><td><label class="check" style="margin:0"><input type="checkbox" name="d${i}_on" ${x.enabled ? 'checked' : ''}> ${d}</label></td>
           <td><input type="time" name="d${i}_open" value="${esc(x.open)}"></td><td><input type="time" name="d${i}_close" value="${esc(x.close)}"></td></tr>`; }).join('')}</tbody></table>
         <button class="btn primary" style="margin-top:12px">Save business hours</button></form>
       ${sec ? `<form id="sf" class="card"><h2>Security</h2>
@@ -1177,7 +1234,7 @@
         <button class="btn primary">Save security</button></form>` : ''}</div>`;
     $('#copySnip').onclick = () => { navigator.clipboard.writeText(st.embed_snippet); toast('Copied'); };
     $('#gf').onsubmit = async (e) => { e.preventDefault(); const f = e.target;
-      if (await tryDo(() => api('PUT', '/settings/general', { company_name: f.company_name.value, auto_assign: f.auto_assign.checked, sound_notifications: f.sound_notifications.checked, reopen_resolved_within_hours: f.reopen_resolved_within_hours.value }))) { toast('Saved'); S.sound = f.sound_notifications.checked; $('#companyName').textContent = f.company_name.value; } };
+      if (await tryDo(() => api('PUT', '/settings/general', { company_name: f.company_name.value, auto_assign: f.auto_assign.checked, sound_notifications: f.sound_notifications.checked }))) { toast('Saved'); S.sound = f.sound_notifications.checked; $('#companyName').textContent = f.company_name.value; } };
     $('#bf').onsubmit = async (e) => { e.preventDefault(); const f = e.target; const dd = {};
       for (let i = 0; i < 7; i++) dd[i] = { enabled: f[`d${i}_on`].checked, open: f[`d${i}_open`].value || '09:00', close: f[`d${i}_close`].value || '18:00' };
       if (await tryDo(() => api('PUT', '/settings/business_hours', { enabled: f.enabled.checked, timezone: f.timezone.value.trim(), days: dd }))) toast('Saved'); };

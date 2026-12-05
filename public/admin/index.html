@@ -21,6 +21,14 @@
 
   <!-- App -->
   <div id="app" class="app hidden">
+    <!-- phone top bar (hidden on larger screens) -->
+    <header class="mtop">
+      <button class="mbtn" id="mMenu" aria-label="Menu">☰</button>
+      <b id="mTitle">Inbox</b>
+      <span class="mconn" id="mConn" title="Connection"></span>
+      <a href="#/inbox" class="mbtn minbox" aria-label="Inbox">📥<b id="mUnread" class="pill hidden">0</b></a>
+    </header>
+    <div class="side-backdrop" id="sideBackdrop"></div>
     <aside class="sidebar">
       <div class="brand"><span class="logo">💬</span><span id="companyName">Support Desk</span></div>
       <nav id="nav">
